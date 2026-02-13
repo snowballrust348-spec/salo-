@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>ENDORFINA</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: #fff; padding: 16px; color: #333; max-width: 600px; margin: 0 auto; }
+    .header { text-align: center; margin: 20px 0 30px; }
+    .header h1 { color: #e91e63; font-size: 28px; margin: 10px 0; letter-spacing: -0.5px; }
+    .header p { color: #777; font-size: 16px; margin-top: 5px; }
+    .products { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+    .product { background: #fff; border-radius: 20px; padding: 16px; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,0.05); transition: transform 0.2s; }
+    .product:hover { transform: translateY(-2px); }
+    .product-img { width: 100%; height: 160px; background: linear-gradient(135deg, #f5f7fa 0%, #e4edf5 100%); border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 48px; margin-bottom: 14px; color: #e91e63; }
+    .product-name { font-weight: 600; font-size: 15px; margin: 8px 0; height: 40px; display: flex; align-items: center; justify-content: center; }
+    .product-price { color: #e91e63; font-weight: 700; font-size: 18px; margin: 10px 0; }
+    .add-btn { background: #e91e63; color: #fff; border: none; padding: 10px 0; border-radius: 14px; width: 100%; margin-top: 8px; font-weight: 600; font-size: 15px; cursor: pointer; transition: opacity 0.2s; }
+    .add-btn:active { opacity: 0.8; }
+    .cart-btn { position: fixed; bottom: 30px; right: 20px; width: 70px; height: 70px; background: #e91e63; color: #fff; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 32px; box-shadow: 0 6px 20px rgba(233, 30, 99, 0.4); z-index: 1000; }
+    .cart-count { position: absolute; top: -6px; right: -6px; background: #ff5252; color: #fff; width: 24px; height: 24px; border-radius: 50%; font-size: 14px; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+    .category-tabs { display: flex; gap: 10px; margin-bottom: 25px; overflow-x: auto; padding: 5px 0; }
+    .category-btn { flex: none; padding: 8px 16px; background: #f0f0f0; border-radius: 20px; border: none; font-size: 14px; white-space: nowrap; }
+    .category-btn.active { background: #e91e63; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>✨ ENDORFINA</h1>
+    <p>Премиальная одежда и аксессуары</p>
+  </div>
+  
+  <div class="category-tabs">
+    <button class="category-btn active" onclick="filterCategory('all')">Все</button>
+    <button class="category-btn" onclick="filterCategory('clothing')">Одежда</button>
+    <button class="category-btn" onclick="filterCategory('accessories')">Аксессуары</button>
+  </div>
+  
+  <div class="products" id="products"></div>
+  
+  <div class="cart-btn" onclick="openCart()">
+    🛒
+    <span class="cart-count" id="cartCount">0</span>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+    tg.setHeaderColor('#e91e63');
+    tg.setBackgroundColor('#ffffff');
+    tg.ready();
+    
+    // Товары (в реальном приложении — запрос к вашему боту через /api)
+    const products = [
+      { id: 1, name: 'Футболка Oversize', price: 89, category: 'clothing', emoji: '👕' },
+      { id: 2, name: 'Худи утепленное', price: 149, category: 'clothing', emoji: '🧥' },
+      { id: 3, name: 'Сумка поясная', price: 69, category: 'accessories', emoji: '👜' },
+      { id: 4, name: 'Бейсболка', price: 49, category: 'accessories', emoji: '🧢' },
+      { id: 5, name: 'Шорты спортивные', price: 79, category: 'clothing', emoji: '🩳' },
+      { id: 6, name: 'Носки премиум', price: 29, category: 'accessories', emoji: '🧦' }
+    ];
+    
+    let cart = JSON.parse(localStorage.getItem('endorfina_cart') || '[]');
+    updateCartCount();
+    
+    function renderProducts(category = 'all') {
+      const container = document.getElementById('products');
+      const filtered = category === 'all' 
+        ? products 
+        : products.filter(p => p.category === category);
+      
+      container.innerHTML = filtered.map(p => `
+        <div class="product">
+          <div class="product-img">${p.emoji}</div>
+          <div class="product-name">${p.name}</div>
+          <div class="product-price">${p.price} BYN</div>
+          <button class="add-btn" onclick="addToCart(${p.id})">В корзину</button>
+        </div>
+      `).join('');
+    }
+    
+    function addToCart(productId) {
+      const product = products.find(p => p.id === productId);
+      if (!product) return;
+      
+      // Добавляем в локальное хранилище
+      cart.push({ id: productId, name: product.name, price: product.price, quantity: 1 });
+      localStorage.setItem('endorfina_cart', JSON.stringify(cart));
+      
+      // Отправляем данные в бот
+      tg.sendData(JSON.stringify({
+        action: 'add_to_cart',
+        product_id: productId,
+        user_id: tg.initDataUnsafe?.user?.id || 'guest'
+      }));
+      
+      updateCartCount();
+      
+      // Показываем уведомление
+      tg.showPopup({
+        title: '✅ Добавлено!',
+        message: `${product.name} добавлен(а) в корзину`,
+        buttons: [{ type: 'ok' }]
+      });
+    }
+    
+    function updateCartCount() {
+      document.getElementById('cartCount').textContent = cart.length;
+    }
+    
+    function openCart() {
+      if (cart.length === 0) {
+        tg.showAlert('Ваша корзина пуста');
+        return;
+      }
+      
+      const items = cart.map(item => `• ${item.name} — ${item.price} BYN`).join('\n');
+      const total = cart.reduce((sum, item) => sum + item.price, 0);
+      
+      tg.showPopup({
+        title: '🛒 Ваша корзина',
+        message: `${items}\n\nИтого: ${total} BYN`,
+        buttons: [
+          { type: 'default', text: 'Оформить заказ', callback: () => tg.openTelegramLink('https://t.me/endorfina_store_bot') },
+          { type: 'cancel', text: 'Продолжить покупки' }
+        ]
+      });
+    }
+    
+    function filterCategory(category) {
+      document.querySelectorAll('.category-btn').forEach(btn => {
+        btn.classList.remove('active');
+      });
+      event.target.classList.add('active');
+      renderProducts(category);
+    }
+    
+    // Инициализация
+    renderProducts('all');
+    
+    // Кнопка "Заказать" внизу экрана
+    tg.MainButton.setText('Оформить заказ');
+    tg.MainButton.onClick(() => {
+      if (cart.length > 0) {
+        tg.openTelegramLink('https://t.me/endorfina_store_bot');
+      } else {
+        tg.showAlert('Добавьте товары в корзину');
+      }
+    });
+    tg.MainButton.show();
+  </script>
+</body>
+</html>
